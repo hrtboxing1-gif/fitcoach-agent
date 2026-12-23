@@ -1,0 +1,46 @@
+{
+  "brand": "FitCoach Agent Network",
+  "spec": {
+    "profile": "MVP Profile 0.3",
+    "date": "2026-11-18",
+    "pinned_commit": "6d14439f0e3c311e83b48ed84ba0fb6fae1d0fb4",
+    "source": "https://github.com/cognizant-ai-labs/agentic-web/blob/main/docs/worldwide_agentic_web_mvp_spec.md"
+  },
+  "networks": [
+    {
+      "name": "fitcoach",
+      "front_man": "coach",
+      "hocon": "./fitcoach.network.json",
+      "description": "Three agents build a demo training plan: exercise picker, planner, safety checker.",
+      "sample_queries": [
+        "Build a 45 minute chest and triceps session with dumbbells",
+        "Plan a beginner leg day, no barbell"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "browser://rule-based",
+    "mock": true,
+    "byok_router": "https://api.openai.com/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "No partner contact in MVP."
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "find_exercises",
+      "build_plan",
+      "check_safety"
+    ]
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": true,
+    "direct_byok": true
+  }
+}

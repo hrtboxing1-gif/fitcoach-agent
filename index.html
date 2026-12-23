@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="agent-manifest" href="./agent-manifest.json">
+<title>FitCoach — three agents build your session</title>
+<style>body{background:#0b0b0f;color:#eee;font-family:system-ui;margin:0;padding:24px;max-width:900px;margin:auto}
+.card{background:#16161d;border-radius:16px;padding:16px;margin:12px 0}.agent{opacity:.45}.agent.on{opacity:1;border:1px solid #f59e0b}
+button{background:#f59e0b;border:0;padding:12px 20px;border-radius:12px;font-weight:700}
+textarea{width:100%;background:#16161d;color:#eee;border:1px solid #333;border-radius:12px;padding:12px;box-sizing:border-box}
+small{color:#999}</style></head><body>
+<h1>Three agents. One training plan.</h1>
+<p>Coach delegates, picker selects, planner schedules, checker guards. Runs in your browser, no key needed. Demo data only.</p>
+<div class="card"><textarea data-agent-check="input" id="q" rows="2">Build a 45 minute chest session with dumbbells</textarea>
+<p><button data-agent-check="send" id="go">Build my session</button></p>
+<details><summary>Optional: bring your own LLM key</summary>
+<input id="key" type="password" placeholder="API key (stays in this browser)" style="width:100%;padding:10px;border-radius:8px">
+<small>Rule-based mode works without a key. Key is never sent to partner sites.</small></details></div>
+<div id="agents"></div><div class="card" id="out">Your plan will appear here.</div>
+<script type="module">
+import {runNetwork,validateNetwork} from "./runtime.js";
+const names=["coach","exercise_picker","planner","safety_checker"];
+document.getElementById("agents").innerHTML=names.map(n=>`<div class="card agent" id="a-${n}"><b>${n}</b><div id="s-${n}"></div></div>`).join("");
+validateNetwork().then(()=>document.getElementById("out").textContent="Network validated. Ready.")
+ .catch(e=>document.getElementById("out").textContent="Validation failed: "+e.message);
+document.getElementById("go").onclick=async()=>{
+ const r=await runNetwork(document.getElementById("q").value,(a,msg)=>{
+  document.getElementById("a-"+a).classList.add("on");
+  document.getElementById("s-"+a).textContent=msg;});
+ document.getElementById("out").innerHTML="<h2>Session</h2>"+r.plan.map(e=>
+  `<p><b>${e.name}</b> — ${e.sets} × ${e.reps}, rest ${e.rest}</p>`).join("")+
+  `<p><small>${r.safety.note} ${r.safety.flags.join("; ")}</small></p>`;};
+</script></body></html>

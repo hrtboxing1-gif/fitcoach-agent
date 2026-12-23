@@ -1,0 +1,49 @@
+{
+  "metadata": {
+    "description": "FitCoach demo network. Fictional data only."
+  },
+  "tools": [
+    {
+      "name": "coach",
+      "function": {
+        "description": "Front agent. Understands the goal and delegates to picker, planner and checker."
+      },
+      "instructions": "You are the head coach. Delegate exercise selection, planning and safety checking, then summarize one training plan. Demo data only, not medical advice.",
+      "tools": [
+        "exercise_picker",
+        "planner",
+        "safety_checker"
+      ]
+    },
+    {
+      "name": "exercise_picker",
+      "function": {
+        "description": "Picks exercises by muscle and equipment from the demo library."
+      },
+      "instructions": "Pick exercises matching the requested muscle group and equipment.",
+      "tools": [
+        "website_find_exercises"
+      ]
+    },
+    {
+      "name": "planner",
+      "function": {
+        "description": "Orders exercises and assigns sets, reps and rest."
+      },
+      "instructions": "Build a session within the time budget.",
+      "tools": [
+        "website_build_plan"
+      ]
+    },
+    {
+      "name": "safety_checker",
+      "function": {
+        "description": "Checks conflicts, joint stress and volume."
+      },
+      "instructions": "Flag conflicts and excessive volume.",
+      "tools": [
+        "website_check_safety"
+      ]
+    }
+  ]
+}
