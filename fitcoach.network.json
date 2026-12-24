@@ -1,14 +1,37 @@
 {
   "metadata": {
-    "description": "FitCoach demo network. Fictional data only."
+    "description": "FitCoach agent network shown as three lanes: coach coordinates, exercise_picker and planner execute, safety_checker reviews volume, recovery and safety bounds.",
+    "execution_limits": {
+      "max_agent_invocations": 8,
+      "max_elapsed_ms": 30000
+    },
+    "front_man": "coach",
+    "name": "fitcoach",
+    "private_context": {
+      "allowed_fields": [],
+      "sly_data": "deny-by-default"
+    },
+    "spec": "worldwide-agentic-web-mvp/0.3"
   },
   "tools": [
     {
       "name": "coach",
       "function": {
-        "description": "Front agent. Understands the goal and delegates to picker, planner and checker."
+        "description": "Front agent. Classifies the visitor's fitness task (session, weekly plan, exercise lookup, or nutrition targets), extracts stated goal, focus, minutes, level, equipment, days and body metrics, and delegates to exercise_picker, planner and safety_checker.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "The fitness task in plain language."
+            }
+          },
+          "required": [
+            "task"
+          ]
+        }
       },
-      "instructions": "You are the head coach. Delegate exercise selection, planning and safety checking, then summarize one training plan. Demo data only, not medical advice.",
+      "instructions": "Understand the request, extract only stated parameters, never invent personal data, delegate picking and planning, then require a safety review before answering.",
       "tools": [
         "exercise_picker",
         "planner",
@@ -18,32 +41,126 @@
     {
       "name": "exercise_picker",
       "function": {
-        "description": "Picks exercises by muscle and equipment from the demo library."
+        "description": "Selects exercises from the grounded fitness knowledge base, strictly filtered by the stated focus and available equipment.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "focus": {
+              "type": "string"
+            },
+            "equipment": {
+              "type": "string",
+              "enum": [
+                "gym",
+                "dumbbells",
+                "bodyweight"
+              ]
+            },
+            "level": {
+              "type": "string",
+              "enum": [
+                "beginner",
+                "intermediate",
+                "advanced"
+              ]
+            }
+          },
+          "required": [
+            "equipment"
+          ]
+        }
       },
-      "instructions": "Pick exercises matching the requested muscle group and equipment.",
+      "instructions": "Use only knowledge-base exercises whose equipment is available to the visitor. Never substitute dumbbell or gym exercises into a bodyweight task.",
       "tools": [
-        "website_find_exercises"
+        "website_search_exercises"
       ]
     },
     {
       "name": "planner",
       "function": {
-        "description": "Orders exercises and assigns sets, reps and rest."
+        "description": "Builds the deliverable: a single session or weekly split from picked exercises, an exercise muscle map, or protein and calorie targets computed from stated body metrics.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "intent": {
+              "type": "string",
+              "enum": [
+                "session",
+                "weekly_plan",
+                "exercise_lookup",
+                "nutrition",
+                "general"
+              ]
+            },
+            "focus": {
+              "type": "string"
+            },
+            "minutes": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 180
+            },
+            "days_per_week": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 6
+            },
+            "equipment": {
+              "type": "string",
+              "enum": [
+                "gym",
+                "dumbbells",
+                "bodyweight"
+              ]
+            },
+            "goal": {
+              "type": "string",
+              "enum": [
+                "muscle_gain",
+                "fat_loss",
+                "strength",
+                "general_fitness"
+              ]
+            },
+            "level": {
+              "type": "string",
+              "enum": [
+                "beginner",
+                "intermediate",
+                "advanced"
+              ]
+            }
+          },
+          "required": [
+            "intent"
+          ]
+        }
       },
-      "instructions": "Build a session within the time budget.",
+      "instructions": "Schedule only exercises selected by exercise_picker. Label every estimate as an estimate. Prefer compound movements and balanced muscle-group coverage.",
       "tools": [
-        "website_build_plan"
+        "website_build_weekly_plan",
+        "website_nutrition_targets"
       ]
     },
     {
       "name": "safety_checker",
       "function": {
-        "description": "Checks conflicts, joint stress and volume."
+        "description": "Audits the planner's draft: equipment consistency, focus coverage, weekly sets per muscle group within sane bounds, at least one rest day for weekly plans, protein inside the evidence-based range, and a plain-language safety note.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "draft": {
+              "type": "object",
+              "description": "The planner's structured draft."
+            }
+          },
+          "required": [
+            "draft"
+          ]
+        }
       },
-      "instructions": "Flag conflicts and excessive volume.",
-      "tools": [
-        "website_check_safety"
-      ]
+      "instructions": "Check equipment, focus, volume, recovery and nutrition bounds. Report every adjustment explicitly; never silently change the plan.",
+      "tools": []
     }
   ]
 }
