@@ -2,7 +2,7 @@
 // Usage: node tests/run-tests.mjs
 import { readFile } from "node:fs/promises";
 import assert from "node:assert";
-import { validateManifest, validateNetwork, classifyTask, runNetwork, enhanceWithByok } from "../runtime/oaw-runtime.js";
+import { validateManifest, validateNetwork, classifyTask, runNetwork, enhanceWithByok, WEBSITE_TOOLS, agentInstructions } from "../runtime/oaw-runtime.js";
 
 const root = new URL("../", import.meta.url);
 const manifest = JSON.parse(await readFile(new URL("agent-manifest.json", root), "utf8"));
@@ -45,6 +45,21 @@ check("classify Chinese leg session", () => {
 check("actions declared with effects", () => {
   assert.ok(actions.actions.length >= 3);
   for (const a of actions.actions) assert.ok(["read", "write"].includes(a.effect), a.name);
+});
+check("R1 tool naming aligned: network refs = actions = runtime WEBSITE_TOOLS", () => {
+  const refs = [...new Set(network.tools.flatMap(a => (a.tools || []).filter(t => t.startsWith("website_"))))].sort();
+  const actionNames = actions.actions.map(a => a.name).sort();
+  const runtimeNames = WEBSITE_TOOLS.map(t => t.function.name).sort();
+  assert.deepEqual(actionNames, runtimeNames);
+  for (const r of refs) assert.ok(actionNames.includes(r), r);
+  for (const n of actionNames) assert.ok(n.startsWith("website_"), n);
+});
+check("M4 manifest router key shape: base_url + byok_router", () => {
+  assert.equal(manifest.llm_router.base_url, "browser://rule-based");
+  assert.ok(manifest.llm_router.byok_router);
+  assert.equal(manifest.llm_router.byok_router.protocol, "openai-compatible");
+  assert.ok(manifest.llm_router.byok_router.base_url);
+  assert.equal(manifest.llm_router.byok_router.supported, true);
 });
 check("broken network is rejected", () => {
   const bad = JSON.parse(JSON.stringify(network));
@@ -122,24 +137,46 @@ for (const [name, task, assertFn] of [
 await assert.rejects(() => runNetwork(network, "   ", () => {}, noSleep), /empty/);
 passed++; console.log("ok - empty task rejected, no default plan");
 
-// BYOK must send a real OpenAI-compatible request to the visitor's router.
+// BYOK must run the network shape: agent instructions + tools, tool calls
+// executed locally, final answer from the visitor's router.
 {
-  let seen = null;
+  const seen = [];
   const fakeFetch = async (url, opts) => {
-    seen = { url, opts };
-    return { ok: true, json: async () => ({ choices: [{ message: { content: "Polished brief." } }] }) };
+    seen.push({ url, opts, body: JSON.parse(opts.body) });
+    if (seen.length === 1) {
+      return { ok: true, json: async () => ({ choices: [{ message: { role: "assistant", content: null,
+        tool_calls: [{ id: "c1", type: "function", function: { name: "website_search_exercises",
+          arguments: JSON.stringify({ muscle: "quadriceps", equipment: "bodyweight" }) } }] } }] }) };
+    }
+    return { ok: true, json: async () => ({ choices: [{ message: { content: "Final brief." } }] }) };
   };
   const text = await enhanceWithByok(
     { baseUrl: "https://router.example/v1/", model: "m1", apiKey: "test-key" },
-    "brief text", fakeFetch);
-  check("BYOK sends real chat/completions request with visitor key", () => {
-    assert.equal(text, "Polished brief.");
-    assert.equal(seen.url, "https://router.example/v1/chat/completions");
-    assert.equal(seen.opts.method, "POST");
-    assert.equal(seen.opts.headers.Authorization, "Bearer test-key");
-    const body = JSON.parse(seen.opts.body);
-    assert.equal(body.model, "m1");
-    assert.ok(body.messages.some(m => m.content.includes("brief text")));
+    "brief text", fakeFetch, network, "20 minute leg session");
+  check("BYOK runs network request shape with tools + agent instructions", () => {
+    assert.equal(text, "Final brief.");
+    assert.equal(seen[0].url, "https://router.example/v1/chat/completions");
+    assert.equal(seen[0].opts.method, "POST");
+    assert.equal(seen[0].opts.headers.Authorization, "Bearer test-key");
+    assert.equal(seen[0].body.model, "m1");
+    const toolNames = seen[0].body.tools.map(t => t.function.name);
+    for (const n of ["coach", "exercise_picker", "planner", "safety_checker",
+      "website_search_exercises", "website_build_weekly_plan", "website_nutrition_targets", "website_dispatch_task"]) {
+      assert.ok(toolNames.includes(n), n);
+    }
+    assert.equal(seen[0].body.tool_choice, "auto");
+    const sys = seen[0].body.messages.find(m => m.role === "system").content;
+    for (const n of ["coach", "exercise_picker", "planner", "safety_checker"]) assert.ok(sys.includes(n), n);
+    assert.ok(sys.includes(network.tools[0].instructions));
+    assert.ok(seen[0].body.messages.some(m => m.content && m.content.includes("brief text")));
+    // second round carries the locally executed tool result
+    const toolMsg = seen[1].body.messages.find(m => m.role === "tool");
+    assert.ok(toolMsg && toolMsg.name === "website_search_exercises");
+    assert.ok(JSON.parse(toolMsg.content).length > 0);
+  });
+  check("agentInstructions carries all four agents", () => {
+    const txt = agentInstructions(network);
+    for (const a of network.tools) assert.ok(txt.includes(a.name) && txt.includes(a.instructions), a.name);
   });
 }
 
