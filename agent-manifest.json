@@ -12,6 +12,15 @@
   },
   "links": "links.json",
   "llm_router": {
+    "base_url": "browser://rule-based",
+    "mock": true,
+    "byok_router": {
+      "base_url": "https://api.otari.ai/api/v1",
+      "model": "alibaba/qwen3.8-flash",
+      "protocol": "openai-compatible",
+      "supported": true,
+      "description": "Optional. Visitors may add their own provider URL, model and key to enhance a finished brief. The key stays in this browser origin and is sent only to the router the visitor chose."
+    },
     "byok": {
       "default_base_url": "https://api.otari.ai/api/v1",
       "default_model": "alibaba/qwen3.8-flash",
