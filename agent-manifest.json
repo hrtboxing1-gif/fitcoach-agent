@@ -1,46 +1,39 @@
 {
-  "brand": "FitCoach Agent Network",
-  "spec": {
-    "profile": "MVP Profile 0.3",
-    "date": "2026-11-18",
-    "pinned_commit": "6d14439f0e3c311e83b48ed84ba0fb6fae1d0fb4",
-    "source": "https://github.com/cognizant-ai-labs/agentic-web/blob/main/docs/worldwide_agentic_web_mvp_spec.md"
+  "actions": "actions.json",
+  "allowed_peers": [],
+  "brand": {
+    "description": "A public agentic website where three cooperating agents turn one fitness task into a dispatched, executed and reviewed training brief — right in your browser.",
+    "name": "Fitness Desk",
+    "tagline": "One task in. Three agents on it. One reviewed brief out."
+  },
+  "deployment": {
+    "cors": "Public agent artifacts (agent-manifest.json, fitcoach.network.json, links.json, actions.json) must be served with Access-Control-Allow-Origin: * so peer agent sites can fetch them.",
+    "hosting": "static"
+  },
+  "links": "links.json",
+  "llm_router": {
+    "byok": {
+      "default_base_url": "https://api.otari.ai/api/v1",
+      "default_model": "alibaba/qwen3.8-flash",
+      "description": "Optional. Visitors may add their own provider URL, model and key to enhance a finished brief. The key stays in this browser origin and is sent only to the router the visitor chose.",
+      "protocol": "openai-compatible",
+      "supported": true
+    },
+    "default": {
+      "description": "Runs with no key: a deterministic in-browser engine executes the published agent graph over a grounded fitness knowledge base. No visitor data leaves the page.",
+      "mode": "local-rule-engine"
+    }
   },
   "networks": [
     {
-      "name": "fitcoach",
+      "description": "Coach coordinates the task, exercise_picker selects grounded exercises, planner builds the session or plan, and safety_checker checks equipment, volume, recovery and safety bounds before the brief is returned. The page shows these four agents as three lanes: Coordinator, Executor (picker + planner), Reviewer.",
       "front_man": "coach",
-      "hocon": "./fitcoach.network.json",
-      "description": "Three agents build a demo training plan: exercise picker, planner, safety checker.",
-      "sample_queries": [
-        "Build a 45 minute chest and triceps session with dumbbells",
-        "Plan a beginner leg day, no barbell"
-      ]
+      "hocon": "fitcoach.network.json",
+      "name": "fitcoach"
     }
   ],
-  "llm_router": {
-    "base_url": "browser://rule-based",
-    "mock": true,
-    "byok_router": "https://api.openai.com/v1"
-  },
-  "allowed_peers": [],
-  "peer_policy": {
-    "mode": "closed",
-    "deny_origins": [],
-    "note": "No partner contact in MVP."
-  },
-  "actions": {
-    "version": 1,
-    "agentTools": [
-      "find_exercises",
-      "build_plan",
-      "check_safety"
-    ]
-  },
-  "deployment": {
-    "mode": "static",
-    "self_contained_runtime": true,
-    "browser_mock": true,
-    "direct_byok": true
-  }
+  "peer_policy": "allowlist",
+  "runtime": "runtime/oaw-runtime.js",
+  "spec": "worldwide-agentic-web-mvp/0.3",
+  "version": 1
 }
