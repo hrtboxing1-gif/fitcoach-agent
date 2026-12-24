@@ -1,0 +1,89 @@
+{
+  "actions": [
+    {
+      "effect": "read",
+      "name": "search_exercises",
+      "parameters": {
+        "properties": {
+          "equipment": {
+            "enum": [
+              "gym",
+              "dumbbells",
+              "bodyweight"
+            ],
+            "type": "string"
+          },
+          "muscle": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "purpose": "Search the grounded exercise knowledge base by name, muscle group or equipment."
+    },
+    {
+      "effect": "read",
+      "name": "build_weekly_plan",
+      "parameters": {
+        "properties": {
+          "days_per_week": {
+            "maximum": 6,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "equipment": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "days_per_week"
+        ],
+        "type": "object"
+      },
+      "purpose": "Build a weekly training split from knowledge-base exercises, filtered by goal, level, equipment and days per week."
+    },
+    {
+      "effect": "read",
+      "name": "nutrition_targets",
+      "parameters": {
+        "properties": {
+          "goal": {
+            "type": "string"
+          },
+          "weight_kg": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "purpose": "Compute protein and calorie target ranges from stated body metrics. Estimates are labelled as estimates."
+    },
+    {
+      "effect": "write",
+      "name": "dispatch_task",
+      "parameters": {
+        "properties": {
+          "task": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task"
+        ],
+        "type": "object"
+      },
+      "purpose": "Write the visitor's task onto the on-page dispatch board and run the fitcoach agent network. Page-local only; nothing is sent anywhere in no-key mode.",
+      "requires_confirmation": false
+    }
+  ],
+  "version": 1
+}
