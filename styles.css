@@ -62,7 +62,9 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .run:disabled { opacity: .45; cursor: wait; }
 .form-error { color: var(--blocked); font-size: 13.5px; margin: 8px 0 0; }
 
-.byok { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.dispatch { display: flex; flex-direction: column; max-height: calc(100vh - 150px); }
+.byok { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; overflow-y: auto; min-height: 0; flex: 0 1 auto; }
+.artifacts { flex: none; }
 .byok summary { cursor: pointer; font-weight: 600; }
 .byok-optional { color: var(--dim); font-weight: 400; font-size: 13px; }
 .byok label { display: block; margin-top: 10px; font-size: 13px; color: var(--dim); }
@@ -140,5 +142,7 @@ footer p { margin: 0; max-width: 1560px; margin-inline: auto; }
 }
 @media (max-width: 680px) {
   main { grid-template-columns: 1fr; padding: 12px; }
+  .dispatch { max-height: none; }
+  .byok { overflow-y: visible; }
   header, footer { padding-inline: 12px; }
 }

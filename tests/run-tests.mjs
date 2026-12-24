@@ -123,7 +123,7 @@ for (const [name, task, assertFn] of [
   const events = [];
   const result = await runNetwork(network, task, e => events.push(e), noSleep);
   check(name, () => assertFn(result));
-  check(name + " — all three agents reported", () => {
+  check(name + " — all four agents reported", () => {
     for (const agent of ["coach", "exercise_picker", "planner", "safety_checker"]) {
       assert.ok(events.some(e => e.agent === agent && e.phase === "done"), agent);
     }

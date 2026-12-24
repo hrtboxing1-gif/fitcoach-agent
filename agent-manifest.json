@@ -4,7 +4,7 @@
   "brand": {
     "description": "A public agentic website where four cooperating agents in three lanes turn one fitness task into a dispatched, executed and reviewed training brief — right in your browser.",
     "name": "Fitness Desk",
-    "tagline": "One task in. Four agents · three lanes on it. One reviewed brief out."
+    "tagline": "One task in. Four agents, three lanes. One reviewed brief out."
   },
   "deployment": {
     "cors": "Public agent artifacts (agent-manifest.json, fitcoach.network.json, links.json, actions.json) must be served with Access-Control-Allow-Origin: * so peer agent sites can fetch them.",
