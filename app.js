@@ -6,6 +6,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 let network = null;
 let running = false;
 let lastBriefText = "";
+let lastTask = "";
 
 async function loadNetwork() {
   const status = $("net-status");
@@ -115,6 +116,7 @@ async function dispatch() {
   $("log").innerHTML = "";
   $("enhance-status").textContent = "";
   resetLanes();
+  lastTask = task;
   addLog("you", task);
   try {
     const result = await runNetwork(network, task, e => {
@@ -168,11 +170,11 @@ $("enhance").addEventListener("click", async () => {
   try { cfg = JSON.parse(localStorage.getItem("fitcoach-byok") || "null"); } catch { cfg = null; }
   if (!cfg || !lastBriefText) { status.textContent = "Save a model setup and finish a brief first."; return; }
   $("enhance").disabled = true;
-  status.textContent = "Asking your model to polish the brief…";
+  status.textContent = "Running the agent network on your model…";
   try {
-    const text = await enhanceWithByok(cfg, lastBriefText);
+    const text = await enhanceWithByok(cfg, lastBriefText, fetch, network, lastTask);
     const div = document.createElement("div");
-    div.innerHTML = `<h4>Polished by your model</h4><p>${esc(text)}</p>`;
+    div.innerHTML = `<h4>Run by your model (agent network + website tools)</h4><p>${esc(text)}</p>`;
     $("result").appendChild(div);
     status.textContent = "Done. Numbers and exercises were kept unchanged by instruction; the reviewed brief above stays the source of truth.";
   } catch (e) {
