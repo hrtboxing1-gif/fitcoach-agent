@@ -1,31 +1,111 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="agent-manifest" href="./agent-manifest.json">
-<title>FitCoach — three agents build your session</title>
-<style>body{background:#0b0b0f;color:#eee;font-family:system-ui;margin:0;padding:24px;max-width:900px;margin:auto}
-.card{background:#16161d;border-radius:16px;padding:16px;margin:12px 0}.agent{opacity:.45}.agent.on{opacity:1;border:1px solid #f59e0b}
-button{background:#f59e0b;border:0;padding:12px 20px;border-radius:12px;font-weight:700}
-textarea{width:100%;background:#16161d;color:#eee;border:1px solid #333;border-radius:12px;padding:12px;box-sizing:border-box}
-small{color:#999}</style></head><body>
-<h1>Three agents. One training plan.</h1>
-<p>Coach delegates, picker selects, planner schedules, checker guards. Runs in your browser, no key needed. Demo data only.</p>
-<div class="card"><textarea data-agent-check="input" id="q" rows="2">Build a 45 minute chest session with dumbbells</textarea>
-<p><button data-agent-check="send" id="go">Build my session</button></p>
-<details><summary>Optional: bring your own LLM key</summary>
-<input id="key" type="password" placeholder="API key (stays in this browser)" style="width:100%;padding:10px;border-radius:8px">
-<small>Rule-based mode works without a key. Key is never sent to partner sites.</small></details></div>
-<div id="agents"></div><div class="card" id="out">Your plan will appear here.</div>
-<script type="module">
-import {runNetwork,validateNetwork} from "./runtime.js";
-const names=["coach","exercise_picker","planner","safety_checker"];
-document.getElementById("agents").innerHTML=names.map(n=>`<div class="card agent" id="a-${n}"><b>${n}</b><div id="s-${n}"></div></div>`).join("");
-validateNetwork().then(()=>document.getElementById("out").textContent="Network validated. Ready.")
- .catch(e=>document.getElementById("out").textContent="Validation failed: "+e.message);
-document.getElementById("go").onclick=async()=>{
- const r=await runNetwork(document.getElementById("q").value,(a,msg)=>{
-  document.getElementById("a-"+a).classList.add("on");
-  document.getElementById("s-"+a).textContent=msg;});
- document.getElementById("out").innerHTML="<h2>Session</h2>"+r.plan.map(e=>
-  `<p><b>${e.name}</b> — ${e.sets} × ${e.reps}, rest ${e.rest}</p>`).join("")+
-  `<p><small>${r.safety.note} ${r.safety.flags.join("; ")}</small></p>`;};
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitness Desk — an open agentic website</title>
+<meta name="description" content="One fitness task in. Three cooperating agents dispatch, execute and review it in your browser. No key needed.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%23f97316'/%3E%3Ctext x='50' y='66' font-size='42' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='%23111'%3EFD%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<link rel="alternate" type="application/json" href="agent-manifest.json" title="Agent manifest">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo" aria-hidden="true">FD</div>
+    <div>
+      <h1>Fitness Desk</h1>
+      <p class="tagline">One task in. Three agents on it. One reviewed brief out.</p>
+    </div>
+  </div>
+  <div class="head-meta">
+    <span class="pill" id="net-status">loading agent network…</span>
+    <span class="pill pill-dim">Open Agentic Web · MVP 0.3</span>
+  </div>
+</header>
+
+<main>
+  <!-- Left: dispatch -->
+  <section class="panel dispatch" aria-label="Dispatch a task">
+    <h2>Dispatch a fitness task</h2>
+    <p class="hint">Runs entirely in your browser. No key, no sign-up, nothing leaves this page.</p>
+    <div class="chips" role="group" aria-label="Example tasks">
+      <button type="button" class="chip" data-task="Build me a 4-day weekly plan to gain muscle, intermediate, full gym">4-day muscle plan</button>
+      <button type="button" class="chip" data-task="Build a 20 minute leg session with bodyweight">20-min bodyweight legs</button>
+      <button type="button" class="chip" data-task="Which muscles does the Romanian deadlift work?">RDL muscle check</button>
+      <button type="button" class="chip" data-task="Protein and calorie targets for fat loss at 80 kg">Nutrition at 80 kg</button>
+    </div>
+    <label class="sr" for="task">Your fitness task</label>
+    <textarea id="task" rows="4" maxlength="500" placeholder="e.g. 3-day beginner plan, dumbbells at home, general fitness"></textarea>
+    <div class="dispatch-row">
+      <span id="char-count" class="char-count">0 / 500</span>
+      <button type="button" id="run" class="run">Dispatch to the desk →</button>
+    </div>
+    <p id="form-error" class="form-error" role="alert" hidden></p>
+
+    <details class="byok">
+      <summary>⚙ AI model settings <span class="byok-optional">(optional — the desk runs without a key)</span></summary>
+      <label>Provider base URL <input id="byok-url" type="url" value="https://api.otari.ai/api/v1" autocomplete="off"></label>
+      <label>Model <input id="byok-model" type="text" value="alibaba/qwen3.8-flash" autocomplete="off"></label>
+      <label>Your API key <input id="byok-key" type="password" placeholder="sk-…" autocomplete="off"></label>
+      <div class="byok-row">
+        <button type="button" id="byok-save">Save in this browser</button>
+        <button type="button" id="byok-delete">Delete setup</button>
+      </div>
+      <p class="hint">Your key stays in this browser origin and is sent only to the provider you choose, only when you press “Enhance with my model”.</p>
+      <p id="byok-status" class="hint" role="status"></p>
+    </details>
+
+    <div class="artifacts">
+      <h3>Published agent artifacts</h3>
+      <ul>
+        <li><a href="agent-manifest.json">agent-manifest.json</a></li>
+        <li><a href="fitcoach.network.json">fitcoach.network.json</a></li>
+        <li><a href="actions.json">actions.json</a></li>
+        <li><a href="links.json">links.json</a></li>
+      </ul>
+      <p class="hint">Peer agent sites can load this network from these files and run it in their visitor's browser.</p>
+    </div>
+  </section>
+
+  <!-- Center: agent lanes -->
+  <section class="lanes" aria-label="Agent lanes">
+    <article class="lane" id="lane-coordinator" data-state="idle">
+      <div class="lane-head"><span class="dot"></span><h2>Coordinator</h2><span class="lane-state">standby</span></div>
+      <p class="lane-role">Coach agent: reads the task, extracts what you actually stated, splits the work.</p>
+      <div class="bar"><div class="bar-fill"></div></div>
+      <p class="lane-action">Waiting for a task.</p>
+    </article>
+    <article class="lane" id="lane-executor" data-state="idle">
+      <div class="lane-head"><span class="dot"></span><h2>Executor</h2><span class="lane-state">standby</span></div>
+      <p class="lane-role">Exercise picker + planner agents: select grounded exercises, then build the session, plan, lookup or targets.</p>
+      <div class="bar"><div class="bar-fill"></div></div>
+      <p class="lane-action">Waiting for the coach.</p>
+    </article>
+    <article class="lane" id="lane-reviewer" data-state="idle">
+      <div class="lane-head"><span class="dot"></span><h2>Reviewer</h2><span class="lane-state">standby</span></div>
+      <p class="lane-role">Safety checker agent: checks equipment, focus, volume bounds, recovery and safety notes before anything is final.</p>
+      <div class="bar"><div class="bar-fill"></div></div>
+      <p class="lane-action">Waiting for a draft.</p>
+    </article>
+  </section>
+
+  <!-- Right: result + log -->
+  <section class="panel output" aria-label="Result">
+    <h2>Reviewed brief</h2>
+    <div id="result" class="result">
+      <p class="empty">Dispatch a task and the three agents will file their brief here — plan, checks and all.</p>
+    </div>
+    <button type="button" id="enhance" class="enhance" hidden>Enhance with my model</button>
+    <p id="enhance-status" class="hint" role="status"></p>
+    <h3 class="log-title">Desk log</h3>
+    <ol id="log" class="log" aria-live="polite"></ol>
+  </section>
+</main>
+
+<footer>
+  <p>Demo data only. General fitness information, not medical advice. Built for the Open Agentic Web Challenge — manifest, network definition and browser runtime published on this page.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
