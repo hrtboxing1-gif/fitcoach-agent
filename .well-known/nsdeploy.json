@@ -1,0 +1,12 @@
+{
+  "exports": [
+    {
+      "front_man": "coach",
+      "manifest": "../agent-manifest.json",
+      "name": "fitcoach",
+      "network": "../fitcoach.network.json"
+    }
+  ],
+  "format": "nsdeploy-link/v1",
+  "imports": []
+}
