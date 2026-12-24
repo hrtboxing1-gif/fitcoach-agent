@@ -1,0 +1,146 @@
+// Headless tests for the runtime + published artifacts. No network, no key.
+// Usage: node tests/run-tests.mjs
+import { readFile } from "node:fs/promises";
+import assert from "node:assert";
+import { validateManifest, validateNetwork, classifyTask, runNetwork, enhanceWithByok } from "../runtime/oaw-runtime.js";
+
+const root = new URL("../", import.meta.url);
+const manifest = JSON.parse(await readFile(new URL("agent-manifest.json", root), "utf8"));
+const network = JSON.parse(await readFile(new URL("fitcoach.network.json", root), "utf8"));
+const links = JSON.parse(await readFile(new URL("links.json", root), "utf8"));
+const actions = JSON.parse(await readFile(new URL("actions.json", root), "utf8"));
+
+let passed = 0;
+const check = (name, fn) => { fn(); passed++; console.log("ok -", name); };
+
+check("manifest validates against network", () => assert.deepEqual(validateManifest(manifest, network), []));
+check("network validates (front agent, no dangling refs)", () => assert.deepEqual(validateNetwork(network), []));
+check("links.json shape", () => { assert.equal(links.version, 1); assert.ok(links.networks.fitcoach); });
+check("fitcoach naming: manifest/network/front agent", () => {
+  assert.equal(manifest.networks[0].name, "fitcoach");
+  assert.equal(manifest.networks[0].front_man, "coach");
+  assert.equal(manifest.networks[0].hocon, "fitcoach.network.json");
+  assert.equal(network.metadata.name, "fitcoach");
+  assert.equal(network.metadata.front_man, "coach");
+  assert.deepEqual(manifest.allowed_peers, []);
+  assert.ok("peer_policy" in manifest);
+});
+check("four agents, website_ tools never collide with agent names (R1)", () => {
+  const names = network.tools.map(a => a.name);
+  assert.deepEqual(names, ["coach", "exercise_picker", "planner", "safety_checker"]);
+  for (const a of network.tools) for (const t of a.tools || []) {
+    if (t.startsWith("website_")) assert.ok(!names.includes(t), t);
+    else assert.ok(names.includes(t), `${a.name} -> ${t}`);
+  }
+});
+check("classify leg session (regression: leg was parsed as chest)", () => {
+  const p = classifyTask("Build a 20 minute leg session with bodyweight");
+  assert.equal(p.intent, "session"); assert.equal(p.focus, "legs");
+  assert.equal(p.minutes, 20); assert.equal(p.equipment, "bodyweight");
+});
+check("classify Chinese leg session", () => {
+  const p = classifyTask("20分钟腿部自重训练");
+  assert.equal(p.focus, "legs"); assert.equal(p.minutes, 20); assert.equal(p.equipment, "bodyweight");
+});
+check("actions declared with effects", () => {
+  assert.ok(actions.actions.length >= 3);
+  for (const a of actions.actions) assert.ok(["read", "write"].includes(a.effect), a.name);
+});
+check("broken network is rejected", () => {
+  const bad = JSON.parse(JSON.stringify(network));
+  bad.tools[0].tools.push("ghost_agent");
+  assert.ok(validateNetwork(bad).length > 0);
+});
+check("classify weekly plan", () => {
+  const p = classifyTask("Build me a 4-day weekly plan to gain muscle, intermediate, full gym");
+  assert.equal(p.intent, "weekly_plan"); assert.equal(p.days_per_week, 4); assert.equal(p.goal, "muscle_gain");
+});
+check("classify exercise lookup", () => {
+  const p = classifyTask("Which muscles does the Romanian deadlift work?");
+  assert.equal(p.intent, "exercise_lookup"); assert.equal(p.exercise, "Romanian Deadlift");
+});
+check("classify nutrition with weight", () => {
+  const p = classifyTask("Protein and calorie targets for fat loss at 80 kg");
+  assert.equal(p.intent, "nutrition"); assert.equal(p.weight_kg, 80); assert.equal(p.goal, "fat_loss");
+});
+check("classify bodyweight beginner", () => {
+  const p = classifyTask("3-day beginner plan at home, no equipment");
+  assert.equal(p.equipment, "bodyweight"); assert.equal(p.level, "beginner");
+});
+
+const noSleep = () => Promise.resolve();
+for (const [name, task, assertFn] of [
+  ["run: 4-day muscle plan, no key", "Build me a 4-day weekly plan to gain muscle, intermediate, full gym", r => {
+    assert.equal(r.draft.days.length, 4);
+    assert.ok(r.draft.days.every(d => d.items.length >= 3));
+    assert.ok(r.checks.length >= 4);
+  }],
+  ["run: bodyweight plan uses no gym equipment", "3-day beginner plan at home, no equipment", r => {
+    const names = r.draft.days.flatMap(d => d.items.map(i => i.exercise));
+    assert.ok(!names.some(n => /Barbell|Lat Pulldown|Leg Press|Cable|Pushdown/.test(n)), names.join(","));
+  }],
+  ["run: exercise lookup", "Which muscles does the hip thrust work?", r => {
+    assert.equal(r.draft.exercise.primary, "glutes");
+    assert.ok(r.draft.alternatives.length > 0);
+  }],
+  ["run: nutrition exact numbers", "Protein and calorie targets for fat loss at 80 kg", r => {
+    assert.equal(r.draft.protein_g.min, 128); assert.equal(r.draft.protein_g.max, 176);
+    assert.ok(r.draft.calories_kcal.min < r.draft.calories_kcal.max);
+  }],
+  ["run: nutrition without weight invents nothing", "How much protein should I eat?", r => {
+    assert.equal(r.draft.needsWeight, true);
+  }],
+  ["run: vague task still completes", "help me get fit", r => {
+    assert.ok(r.draft && r.checks.length > 0);
+  }],
+  ["run: 20-min bodyweight leg session stays legs + bodyweight (regression)", "Build a 20 minute leg session with bodyweight", r => {
+    assert.equal(r.draft.kind, "session"); assert.equal(r.draft.focus, "legs");
+    assert.ok(r.draft.items.length >= 3);
+    assert.ok(r.draft.items.every(i => i.equipment === "bodyweight"), JSON.stringify(r.draft.items));
+    assert.ok(!r.draft.items.some(i => /Dumbbell|Bench|Chest/.test(i.exercise)));
+    assert.ok(r.draft.items.some(i => ["quadriceps", "hamstrings", "glutes", "calves"].includes(i.primary)));
+  }],
+  ["run: 45-min dumbbell chest session stays dumbbells/bodyweight", "Build a 45 minute chest session with dumbbells", r => {
+    assert.equal(r.draft.kind, "session"); assert.equal(r.draft.focus, "chest");
+    assert.ok(r.draft.items.every(i => i.equipment !== "gym"), JSON.stringify(r.draft.items));
+  }],
+]) {
+  const events = [];
+  const result = await runNetwork(network, task, e => events.push(e), noSleep);
+  check(name, () => assertFn(result));
+  check(name + " — all three agents reported", () => {
+    for (const agent of ["coach", "exercise_picker", "planner", "safety_checker"]) {
+      assert.ok(events.some(e => e.agent === agent && e.phase === "done"), agent);
+    }
+    for (const lane of ["coordinator", "executor", "reviewer"]) {
+      assert.ok(events.some(e => e.lane === lane && e.phase === "done"), lane);
+    }
+  });
+}
+
+// Empty input must be rejected, never run a default plan (regression).
+await assert.rejects(() => runNetwork(network, "   ", () => {}, noSleep), /empty/);
+passed++; console.log("ok - empty task rejected, no default plan");
+
+// BYOK must send a real OpenAI-compatible request to the visitor's router.
+{
+  let seen = null;
+  const fakeFetch = async (url, opts) => {
+    seen = { url, opts };
+    return { ok: true, json: async () => ({ choices: [{ message: { content: "Polished brief." } }] }) };
+  };
+  const text = await enhanceWithByok(
+    { baseUrl: "https://router.example/v1/", model: "m1", apiKey: "test-key" },
+    "brief text", fakeFetch);
+  check("BYOK sends real chat/completions request with visitor key", () => {
+    assert.equal(text, "Polished brief.");
+    assert.equal(seen.url, "https://router.example/v1/chat/completions");
+    assert.equal(seen.opts.method, "POST");
+    assert.equal(seen.opts.headers.Authorization, "Bearer test-key");
+    const body = JSON.parse(seen.opts.body);
+    assert.equal(body.model, "m1");
+    assert.ok(body.messages.some(m => m.content.includes("brief text")));
+  });
+}
+
+console.log(`\n${passed} checks passed`);
