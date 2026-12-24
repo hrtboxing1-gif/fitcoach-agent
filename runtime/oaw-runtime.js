@@ -254,24 +254,88 @@ export async function runNetwork(network, task, onEvent = () => {}, sleep = ms =
   return { params, draft, checks, log, elapsedMs: Date.now() - started };
 }
 
-// Optional BYOK enhancement. Key is used only for this call to the visitor's
-// chosen router; it is never sent to any peer site or written into artifacts.
-export async function enhanceWithByok({ baseUrl, model, apiKey }, briefText, fetchFn = fetch) {
+// Website tool definitions. Names are the single source of truth and must
+// match fitcoach.network.json tool refs and actions.json action names (R1).
+export const WEBSITE_TOOLS = [
+  { type: "function", function: { name: "website_search_exercises", description: "Search the grounded exercise knowledge base by name, muscle group or equipment.", parameters: { type: "object", properties: { query: { type: "string" }, muscle: { type: "string" }, equipment: { type: "string", enum: ["gym", "dumbbells", "bodyweight"] } } } } },
+  { type: "function", function: { name: "website_build_weekly_plan", description: "Build a weekly training split from knowledge-base exercises, filtered by goal, level, equipment and days per week.", parameters: { type: "object", properties: { days_per_week: { type: "integer", minimum: 2, maximum: 6 }, equipment: { type: "string" }, goal: { type: "string" }, level: { type: "string" } }, required: ["days_per_week"] } } },
+  { type: "function", function: { name: "website_nutrition_targets", description: "Compute protein and calorie target ranges from stated body metrics. Estimates are labelled as estimates.", parameters: { type: "object", properties: { weight_kg: { type: "number" }, goal: { type: "string" } } } } },
+  { type: "function", function: { name: "website_dispatch_task", description: "Run the fitcoach agent network on the visitor task in this page. Page-local only.", parameters: { type: "object", properties: { task: { type: "string" } }, required: ["task"] } } },
+];
+
+export function agentInstructions(network) {
+  const agents = (network && network.tools) || [];
+  const lines = agents.map(a => `- ${a.name}: ${a.instructions || (a.function && a.function.description) || ""}`);
+  return [
+    "You are running the fitcoach agent network published by this website, not merely polishing text.",
+    "Four agents cooperate: coach coordinates and delegates, exercise_picker selects grounded exercises, planner builds the session/plan, safety_checker reviews equipment, volume, recovery and safety bounds before the final answer.",
+    "Agent instructions:",
+    ...lines,
+    "Use the website_ tools for grounded exercise, plan and nutrition data; never invent exercises or personal data. Keep every number from tool results or the reviewed brief unchanged. Label estimates as estimates. Plain text, under 220 words.",
+  ].join("\n");
+}
+
+function executeWebsiteTool(name, args, network) {
+  const a = args || {};
+  if (name === "website_search_exercises") {
+    const pool = a.muscle ? exercisesFor(a.muscle, a.equipment || "gym")
+      : EXERCISES.filter(e => !a.query || e.name.toLowerCase().includes(String(a.query).toLowerCase()));
+    return pool.slice(0, 8).map(e => ({ name: e.name, primary: e.primary, equipment: e.equipment, level: e.level }));
+  }
+  if (name === "website_build_weekly_plan") {
+    return buildWeeklyPlan({ days_per_week: a.days_per_week || 3, equipment: a.equipment || "gym", goal: a.goal || "general_fitness", level: a.level || "intermediate" });
+  }
+  if (name === "website_nutrition_targets") {
+    return nutritionTargets({ weight_kg: a.weight_kg || null, goal: a.goal || "general_fitness" });
+  }
+  if (name === "website_dispatch_task") {
+    const params = classifyTask(a.task || "");
+    return { params, note: "Dispatch accepted page-locally; grounded draft is in the reviewed brief." };
+  }
+  return { error: `unknown tool ${name}` };
+}
+
+// Optional BYOK run. Key is used only for calls to the visitor's chosen
+// router; it is never sent to any peer site or written into artifacts.
+// The request carries the published network's agent instructions and the
+// website_ tool definitions, and tool calls are executed locally against
+// the grounded knowledge base, then fed back for the final answer.
+export async function enhanceWithByok({ baseUrl, model, apiKey }, briefText, fetchFn = fetch, network = null, task = "") {
   if (!apiKey) throw new Error("No API key configured.");
   const url = baseUrl.replace(/\/$/, "") + "/chat/completions";
-  const res = await fetchFn(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-    body: JSON.stringify({ model, messages: [
-      { role: "system", content: "You polish fitness briefs. Keep every number and exercise unchanged; improve clarity only. Plain text, under 180 words." },
-      { role: "user", content: briefText },
-    ] }),
-  });
-  if (!res.ok) throw new Error(`Router returned HTTP ${res.status}`);
-  const data = await res.json();
-  const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-  if (!text) throw new Error("Router response had no message content.");
-  return text.trim();
+  const agentTools = ((network && network.tools) || []).map(a => ({
+    type: "function",
+    function: { name: a.name, description: a.function.description, parameters: a.function.parameters },
+  }));
+  const tools = [...agentTools, ...WEBSITE_TOOLS];
+  const messages = [
+    { role: "system", content: agentInstructions(network) },
+    { role: "user", content: `${task ? `Visitor task: ${task}\n\n` : ""}Reviewed brief from the no-key run:\n${briefText}\n\nRun the network: call the website_ tools you need to ground the answer, then give the final brief.` },
+  ];
+  for (let round = 0; round < 4; round++) {
+    const res = await fetchFn(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+      body: JSON.stringify({ model, messages, tools, tool_choice: "auto" }),
+    });
+    if (!res.ok) throw new Error(`Router returned HTTP ${res.status}`);
+    const data = await res.json();
+    const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+    if (!msg) throw new Error("Router response had no message.");
+    const calls = msg.tool_calls || [];
+    if (!calls.length) {
+      if (!msg.content) throw new Error("Router response had no message content.");
+      return msg.content.trim();
+    }
+    messages.push(msg);
+    for (const call of calls) {
+      let args = {};
+      try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
+      const result = executeWebsiteTool(call.function.name, args, network);
+      messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: JSON.stringify(result) });
+    }
+  }
+  throw new Error("Router kept calling tools without a final answer.");
 }
 
 export { equipmentAllowed };
