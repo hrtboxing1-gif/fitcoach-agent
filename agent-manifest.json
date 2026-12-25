@@ -1,5 +1,12 @@
 {
-  "actions": "actions.json",
+  "actions": {
+    "agentTools": [
+      "search_exercises",
+      "build_weekly_plan",
+      "nutrition_targets"
+    ],
+    "href": "actions.json"
+  },
   "allowed_peers": [],
   "brand": {
     "description": "A public agentic website where four cooperating agents in three lanes turn one fitness task into a dispatched, executed and reviewed training brief — right in your browser.",

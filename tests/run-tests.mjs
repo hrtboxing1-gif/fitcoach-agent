@@ -54,6 +54,13 @@ check("R1 tool naming aligned: network refs = actions = runtime WEBSITE_TOOLS", 
   for (const r of refs) assert.ok(actionNames.includes(r), r);
   for (const n of actionNames) assert.ok(n.startsWith("website_"), n);
 });
+check("R1 manifest actions.agentTools aligns with network website_ refs", () => {
+  assert.equal(typeof manifest.actions, "object");
+  assert.equal(manifest.actions.href, "actions.json");
+  const refs = [...new Set(network.tools.flatMap(a => (a.tools || []).filter(t => t.startsWith("website_"))))].sort();
+  const declared = manifest.actions.agentTools.map(n => "website_" + n).sort();
+  assert.deepEqual(declared, refs);
+});
 check("M4 manifest router key shape: base_url + byok_router", () => {
   assert.equal(manifest.llm_router.base_url, "browser://rule-based");
   assert.ok(manifest.llm_router.byok_router);
