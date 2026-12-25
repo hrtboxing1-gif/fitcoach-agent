@@ -72,7 +72,10 @@
       },
       "instructions": "Use only knowledge-base exercises whose equipment is available to the visitor. Never substitute dumbbell or gym exercises into a bodyweight task.",
       "tools": [
-        "website_search_exercises"
+        {
+          "name": "website_search_exercises",
+          "toolbox": "website_search_exercises"
+        }
       ]
     },
     {
@@ -138,8 +141,14 @@
       },
       "instructions": "Schedule only exercises selected by exercise_picker. Label every estimate as an estimate. Prefer compound movements and balanced muscle-group coverage.",
       "tools": [
-        "website_build_weekly_plan",
-        "website_nutrition_targets"
+        {
+          "name": "website_build_weekly_plan",
+          "toolbox": "website_build_weekly_plan"
+        },
+        {
+          "name": "website_nutrition_targets",
+          "toolbox": "website_nutrition_targets"
+        }
       ]
     },
     {

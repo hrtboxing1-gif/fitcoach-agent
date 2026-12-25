@@ -29,8 +29,9 @@ check("four agents, website_ tools never collide with agent names (R1)", () => {
   const names = network.tools.map(a => a.name);
   assert.deepEqual(names, ["coach", "exercise_picker", "planner", "safety_checker"]);
   for (const a of network.tools) for (const t of a.tools || []) {
-    if (t.startsWith("website_")) assert.ok(!names.includes(t), t);
-    else assert.ok(names.includes(t), `${a.name} -> ${t}`);
+    const name = typeof t === "string" ? t : t.name;
+    if (name.startsWith("website_")) { assert.ok(!names.includes(name), name); assert.equal(t.toolbox, name); }
+    else assert.ok(names.includes(name), `${a.name} -> ${name}`);
   }
 });
 check("classify leg session (regression: leg was parsed as chest)", () => {
@@ -47,7 +48,7 @@ check("actions declared with effects", () => {
   for (const a of actions.actions) assert.ok(["read", "write"].includes(a.effect), a.name);
 });
 check("R1 tool naming aligned: network refs = actions = runtime WEBSITE_TOOLS", () => {
-  const refs = [...new Set(network.tools.flatMap(a => (a.tools || []).filter(t => t.startsWith("website_"))))].sort();
+  const refs = [...new Set(network.tools.flatMap(a => (a.tools || []).map(t => typeof t === "string" ? t : t.name).filter(t => t.startsWith("website_"))))].sort();
   const actionNames = actions.actions.map(a => a.name).sort();
   const runtimeNames = WEBSITE_TOOLS.map(t => t.function.name).sort();
   assert.deepEqual(actionNames, runtimeNames);
@@ -57,16 +58,15 @@ check("R1 tool naming aligned: network refs = actions = runtime WEBSITE_TOOLS", 
 check("R1 manifest actions.agentTools aligns with network website_ refs", () => {
   assert.equal(typeof manifest.actions, "object");
   assert.equal(manifest.actions.href, "actions.json");
-  const refs = [...new Set(network.tools.flatMap(a => (a.tools || []).filter(t => t.startsWith("website_"))))].sort();
+  const refs = [...new Set(network.tools.flatMap(a => (a.tools || []).map(t => typeof t === "string" ? t : t.name).filter(t => t.startsWith("website_"))))].sort();
   const declared = manifest.actions.agentTools.map(n => "website_" + n).sort();
   assert.deepEqual(declared, refs);
 });
 check("M4 manifest router key shape: base_url + byok_router", () => {
   assert.equal(manifest.llm_router.base_url, "browser://rule-based");
-  assert.ok(manifest.llm_router.byok_router);
-  assert.equal(manifest.llm_router.byok_router.protocol, "openai-compatible");
-  assert.ok(manifest.llm_router.byok_router.base_url);
-  assert.equal(manifest.llm_router.byok_router.supported, true);
+  assert.equal(manifest.llm_router.byok_router, "https://api.otari.ai/api/v1");
+  assert.equal(manifest.llm_router.byok.protocol, "openai-compatible");
+  assert.ok(manifest.llm_router.byok.default_model || manifest.llm_router.byok.model);
 });
 check("broken network is rejected", () => {
   const bad = JSON.parse(JSON.stringify(network));
