@@ -1,4 +1,4 @@
-import { validateManifest, validateNetwork, runNetwork, enhanceWithByok } from "./runtime/oaw-runtime.js";
+import { validateManifest, validateNetwork, runNetwork, enhanceWithByok, autoEnhanceIfConfigured } from "./runtime/oaw-runtime.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -103,6 +103,28 @@ function renderBrief(result) {
   $("enhance").hidden = !localStorage.getItem("fitcoach-byok");
 }
 
+let autoEnhanceDoneFor = null;
+async function autoEnhanceOnce() {
+  if (autoEnhanceDoneFor === lastTask + lastBriefText) return;
+  let cfg = null;
+  try { cfg = JSON.parse(localStorage.getItem("fitcoach-byok") || "null"); } catch { cfg = null; }
+  if (!cfg || !cfg.apiKey) return;
+  autoEnhanceDoneFor = lastTask + lastBriefText;
+  const status = $("enhance-status");
+  status.textContent = "Saved model setup found — running the agent network on your model…";
+  try {
+    const text = await autoEnhanceIfConfigured(cfg, lastBriefText, fetch, network, lastTask);
+    if (text) {
+      const div = document.createElement("div");
+      div.innerHTML = `<h4>Run by your model (agent network + website tools)</h4><p>${esc(text)}</p>`;
+      $("result").appendChild(div);
+      status.textContent = "Done. The reviewed brief above stays the source of truth. Enhance re-runs manually.";
+    }
+  } catch (e) {
+    status.textContent = "Auto model run failed (" + e.message + "). The reviewed brief above is unaffected.";
+  }
+}
+
 async function dispatch() {
   if (running || !network) return;
   const task = $("task").value.trim();
@@ -125,6 +147,7 @@ async function dispatch() {
     });
     renderBrief(result);
     addLog("desk", `Brief filed in ${(result.elapsedMs / 1000).toFixed(1)}s, no key used.`);
+    await autoEnhanceOnce();
   } catch (e) {
     setLane("coordinator", "blocked", "Something went wrong: " + e.message);
     addLog("desk", "Failed: " + e.message);

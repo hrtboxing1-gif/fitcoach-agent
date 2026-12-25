@@ -2,7 +2,7 @@
 // Usage: node tests/run-tests.mjs
 import { readFile } from "node:fs/promises";
 import assert from "node:assert";
-import { validateManifest, validateNetwork, classifyTask, runNetwork, enhanceWithByok, WEBSITE_TOOLS, agentInstructions } from "../runtime/oaw-runtime.js";
+import { validateManifest, validateNetwork, classifyTask, runNetwork, enhanceWithByok, autoEnhanceIfConfigured, WEBSITE_TOOLS, agentInstructions } from "../runtime/oaw-runtime.js";
 
 const root = new URL("../", import.meta.url);
 const manifest = JSON.parse(await readFile(new URL("agent-manifest.json", root), "utf8"));
@@ -185,6 +185,21 @@ passed++; console.log("ok - empty task rejected, no default plan");
     const txt = agentInstructions(network);
     for (const a of network.tools) assert.ok(txt.includes(a.name) && txt.includes(a.instructions), a.name);
   });
+}
+
+// Auto-trigger: configured -> request, unconfigured -> no request,
+// failure throws but brief unaffected (caller catches).
+{
+  let calls = 0;
+  const okFetch = async () => { calls++; return { ok: true, json: async () => ({ choices: [{ message: { content: "Auto final." } }] }) }; };
+  const t1 = await autoEnhanceIfConfigured({ baseUrl: "https://r.example/v1", model: "m", apiKey: "k" }, "brief", okFetch, network, "task");
+  check("auto-enhance fires when BYOK configured", () => { assert.equal(t1, "Auto final."); assert.equal(calls, 1); });
+  const t2 = await autoEnhanceIfConfigured(null, "brief", okFetch, network, "task");
+  const t3 = await autoEnhanceIfConfigured({ apiKey: "" }, "brief", okFetch, network, "task");
+  check("auto-enhance no request without config", () => { assert.equal(t2, null); assert.equal(t3, null); assert.equal(calls, 1); });
+  const badFetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+  await assert.rejects(() => autoEnhanceIfConfigured({ baseUrl: "https://r.example/v1", model: "m", apiKey: "bad" }, "brief", badFetch, network, "task"), /401/);
+  passed++; console.log("ok - auto-enhance failure throws, brief kept by caller");
 }
 
 console.log(`\n${passed} checks passed`);

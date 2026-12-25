@@ -338,4 +338,12 @@ export async function enhanceWithByok({ baseUrl, model, apiKey }, briefText, fet
   throw new Error("Router kept calling tools without a final answer.");
 }
 
+// Auto-trigger after dispatch: only when a BYOK config is saved.
+// Returns null (no request) when unconfigured; failures throw and the
+// caller keeps the reviewed brief.
+export async function autoEnhanceIfConfigured(cfg, briefText, fetchFn = fetch, network = null, task = "") {
+  if (!cfg || !cfg.apiKey) return null;
+  return enhanceWithByok(cfg, briefText, fetchFn, network, task);
+}
+
 export { equipmentAllowed };
